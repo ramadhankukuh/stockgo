@@ -1,0 +1,105 @@
+# Data pipeline
+
+Jadwal Vercel menggunakan UTC dan `1-5` berarti Senin-Jumat. Plan Vercel
+**Hobby** hanya menjalankan cron maksimal 1x/hari dengan presisi per-jam
+(run bisa mendarat kapan saja di jam tersebut, menit di cron expression tidak
+berpengaruh) dan **tanpa retry otomatis**.
+
+## Cron
+
+| Endpoint | Cron (UTC) | WIB | Tujuan |
+|---|---:|---:|---|
+| `/api/market/update` | `0 10 * * 1-5` | 17:00 | fetch 1x IDX Trading Summary → Turso → `stockSummary`, `netForeign`, `swingScreener`, `indexSummary`, heartbeat `marketLastRun` |
+| `/api/konglo/update` | `20 10 * * 1-5` | 17:20 | cache konglomerasi (Yahoo) |
+
+`/api/market/update` adalah satu-satunya pemanggil IDX Trading Summary untuk
+pipeline harian. Urutan langkah di dalamnya:
+
+1. Fetch IDX Trading Summary untuk tanggal hari ini (WIB). Bila IDX belum
+   menerbitkan data hari ini (`rows` kosong / tanggal beda), run berhenti
+   dengan **503 `idx_not_published`** dan cache lama **tidak ditimpa**.
+   Tidak ada fallback ke hari bursa lain.
+2. Upsert candle ke Turso + trim rolling window 250 hari (kritis).
+3. `stockSummary` dari rows di memori (kritis, tidak bergantung langkah 2).
+4. `netForeign` dari Turso (kritis; dilewati bila langkah 2 gagal).
+5. `swingScreener` dari Turso + nameMap dari rows hari itu (kritis; dilewati
+   bila langkah 2 gagal).
+6. `indexSummary` dari endpoint IDX index summary (non-fatal).
+7. Tulis heartbeat `marketLastRun`.
+
+Status HTTP: `200` semua langkah kritis sukses; `500` ada langkah kritis
+gagal; `503` IDX belum menerbitkan data hari ini.
+
+`/api/konglo/update` tetap terpisah karena sumbernya Yahoo dan lambat.
+
+## Trigger manual & kesehatan
+
+```text
+GET /api/market/update
+Authorization: Bearer <CRON_SECRET>
+```
+
+`?force=1` hanya melewati guard hari bursa (weekend/libur); **tidak** melewati
+pengecekan tanggal data IDX. Tanpa `CRON_SECRET` di production, endpoint cron
+menolak semua request (fail-closed). Di development, `CRON_SECRET` kosong
+membuat endpoint terbuka.
+
+Baca key `marketLastRun` untuk kesehatan run: `ok`, `reason`
+(`idx_not_published` / `step_failed`), `lastSuccessDate`, dan status per
+langkah (`idx`, `ingest`, `stockSummary`, `netForeign`, `swing`,
+`indexSummary`). Key ini tidak punya TTL dan hanya untuk operasional.
+
+Route baca `stock-summary`, `index-summary`, dan `net-foreign` hanya membaca
+cache (tidak memicu fetch IDX/Turso). `?force=1` tetap diterima tetapi
+diabaikan. Cache kosong → `503` dengan pesan "Data belum tersedia. Menunggu
+update harian."
+
+## Key & TTL Redis
+
+| Key | TTL |
+|---|---:|
+| `ihsgData` | 30 detik |
+| `newsItems` | 300 detik |
+| `macroIndicators`, `macroInflation`, `macroHistory:<key>` | 900 detik |
+| `chartIntraday:<CODE>`, `chartHourly:<CODE>` | 60 detik |
+| `stockSearch:<QUERY_UPPER>` | 300 detik |
+| `stockInfoUma:<n>`, `stockInfoSuspend:<n>:<type|all>` | 60 detik |
+| `swingScreener` | 10 hari |
+| `indexSummary`, `stockSummary`, `netForeign`, `kongloData`, `marketLastRun` | tanpa TTL |
+| `rl:<prefix>:<ip>:<window>` | rate-limit window (`rl:portfolio:*` dipakai tulis `/api/portfolio`) |
+
+Tabel Turso DB **auth** (`AUTH_TURSO_*`, terpisah dari DB candle): `user`,
+`session`, `account`, `verification`, `rate_limit` (schema Better Auth),
+`portfolio_broker` (maks 20 per user, unique `(user_id, name_key)`),
+`portfolio_holding` (posisi per `(user_id, symbol, broker_id)`, kolom
+`cost_fee`) dan `portfolio_transaction` (riwayat BUY/SELL + realized P/L).
+
+Migrasi portfolio multi-broker (`drizzle/0000_safe_mandroid.sql`, diedit manual
+jadi inkremental + backfill): 1) buat `portfolio_broker`, 2) buat 1 broker
+**"Lainnya"** (fee 0, id `broker_lainnya_<user_id>`) untuk setiap user yang
+punya baris `portfolio_holding`, 3) rebuild `portfolio_holding` (isi
+`broker_id`, `cost_fee = 0`, ganti unique ke `(user_id, symbol, broker_id)`),
+4) buat `portfolio_transaction`. Jalankan manual ke Turso auth DB
+(review dulu — jangan `db:push` ke production); "Lainnya" memakai 1 dari 20
+slot broker dan bisa direname/hapus lewat setting broker.
+
+Tabel Turso DB **candle** `candles` menyimpan candle OHLCV per ticker dan tanggal trading
+(`ticker`, `date`, `open`, `high`, `low`, `close`, `volume`, `value`,
+`foreign_net`) dengan primary key `(ticker, date)`. Rolling window
+diatur `historyDays: 250` di `screener-config.ts`.
+
+Backfill:
+
+```text
+/api/screener/swing/backfill?start=YYYY-MM-DD&end=YYYY-MM-DD
+Authorization: Bearer <CRON_SECRET>
+```
+
+Backfill memakai `fetchIdxTradingSummary` + `ingestIdxRows` per hari bursa;
+hari tanpa data (libur) dilewati. Kirim authorization pada setiap trigger
+manual. Tuning indikator dilakukan di `screener-config.ts`, bukan di service.
+Threshold `minScore` pernah
+disesuaikan dari 6 ke 4 lalu 3 karena jumlah kandidat dan kualitas setup
+berubah mengikuti kondisi pasar. Perbarui
+`src/lib/data/trade-holidays.json` setiap tahun (data saat ini berakhir
+2026-12-31).
