@@ -1,105 +1,5 @@
 [
   {
-    "date": "2025-01-01",
-    "event": "Tahun Baru 2024 Masehi"
-  },
-  {
-    "date": "2025-01-27",
-    "event": "Isra Mikraj Nabi Muhammad SAW"
-  },
-  {
-    "date": "2025-01-28",
-    "event": "Cuti Bersama Tahun Baru Imlek 2576 Kongzili"
-  },
-  {
-    "date": "2025-01-29",
-    "event": "Tahun Baru Imlek 2576 Kongzili"
-  },
-  {
-    "date": "2025-03-28",
-    "event": "Cuti Bersama Hari Suci Nyepi Tahun Baru Saka 1947"
-  },
-  {
-    "date": "2025-03-31",
-    "event": "Idul Fitri 1446 Hijriah"
-  },
-  {
-    "date": "2025-04-01",
-    "event": "Idul Fitri 1446 Hijriah"
-  },
-  {
-    "date": "2025-04-02",
-    "event": "Cuti Bersama Idul Fitri 1446 Hijriah"
-  },
-  {
-    "date": "2025-04-03",
-    "event": "Cuti Bersama Idul Fitri 1446 Hijriah"
-  },
-  {
-    "date": "2025-04-04",
-    "event": "Cuti Bersama Idul Fitri 1446 Hijriah"
-  },
-  {
-    "date": "2025-04-07",
-    "event": "Cuti Bersama Idul Fitri 1446 Hijriah"
-  },
-  {
-    "date": "2025-04-18",
-    "event": "Wafat Yesus Kristus"
-  },
-  {
-    "date": "2025-05-01",
-    "event": "Hari Buruh Internasional"
-  },
-  {
-    "date": "2025-05-12",
-    "event": "Hari Raya Waisak 2569 BE"
-  },
-  {
-    "date": "2025-05-13",
-    "event": "Cuti Bersama Hari Raya Waisak 2569 BE"
-  },
-  {
-    "date": "2025-05-29",
-    "event": "Kenaikan Yesus Kristus"
-  },
-  {
-    "date": "2025-05-30",
-    "event": "Cuti Bersama Kenaikan Yesus Kristus"
-  },
-  {
-    "date": "2025-06-06",
-    "event": "Idul Adha 1446 Hijriah"
-  },
-  {
-    "date": "2025-06-09",
-    "event": "Cuti Bersama Hari Raya Idul Adha 1446 Hijriah"
-  },
-  {
-    "date": "2025-06-27",
-    "event": "1 Muharam Tahun Baru Islam 1447 Hijriah"
-  },
-  {
-    "date": "2025-08-18",
-    "event": "Cuti Bersama Proklamasi Kemerdekaan"
-  },
-  {
-    "date": "2025-09-05",
-    "event": "Maulid Nabi Muhammad SAW"
-  },
-  {
-    "date": "2025-12-25",
-    "event": "Kelahiran Yesus Kristus"
-  },
-  {
-    "date": "2025-12-26",
-    "event": "Cuti Bersama Kelahiran Yesus Kristus"
-  },
-  {
-    "date": "2025-12-31",
-    "event": "Libur Bursa"
-  },
-  {
     "date": "2026-01-01",
     "event": "Tahun Baru 2026 Masehi"
   },
@@ -185,6 +85,86 @@
   },
   {
     "date": "2026-12-31",
+    "event": "Libur Bursa"
+  },
+  {
+    "date": "2027-01-01",
+    "event": "Tahun Baru 2027 Masehi"
+  },
+  {
+    "date": "2027-01-05",
+    "event": "Isra Mikraj Nabi Muhammad S.A.W. 1448 Hijriah"
+  },
+  {
+    "date": "2027-02-05",
+    "event": "Cuti Bersama Tahun Baru Imlek 2578 Kongzili"
+  },
+  {
+    "date": "2027-03-08",
+    "event": "Hari Suci Nyepi (Tahun Baru Saka 1949)"
+  },
+  {
+    "date": "2027-03-09",
+    "event": "Cuti Bersama Idul Fitri 1448 Hijriah"
+  },
+  {
+    "date": "2027-03-10",
+    "event": "Idul Fitri 1448 Hijriah"
+  },
+  {
+    "date": "2027-03-11",
+    "event": "Idul Fitri 1448 Hijriah"
+  },
+  {
+    "date": "2027-03-12",
+    "event": "Cuti Bersama Idul Fitri 1448 Hijriah"
+  },
+  {
+    "date": "2027-03-15",
+    "event": "Cuti Bersama Idul Fitri 1448 Hijriah"
+  },
+  {
+    "date": "2027-03-25",
+    "event": "Cuti Bersama Wafat Yesus Kristus"
+  },
+  {
+    "date": "2027-03-26",
+    "event": "Wafat Yesus Kristus"
+  },
+  {
+    "date": "2027-05-06",
+    "event": "Kenaikan Yesus Kristus"
+  },
+  {
+    "date": "2027-05-17",
+    "event": "Idul Adha 1448 Hijriah"
+  },
+  {
+    "date": "2027-05-18",
+    "event": "Cuti Bersama Idul Adha 1448 Hijriah"
+  },
+  {
+    "date": "2027-05-19",
+    "event": "Cuti Bersama Hari Raya Waisak 2571 BE"
+  },
+  {
+    "date": "2027-05-20",
+    "event": "Hari Raya Waisak 2571 BE"
+  },
+  {
+    "date": "2027-06-01",
+    "event": "Hari Lahir Pancasila"
+  },
+  {
+    "date": "2027-08-17",
+    "event": "Proklamasi Kemerdekaan"
+  },
+  {
+    "date": "2027-12-24",
+    "event": "Cuti Bersama Kelahiran Yesus Kristus"
+  },
+  {
+    "date": "2027-12-31",
     "event": "Libur Bursa"
   }
 ]
