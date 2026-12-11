@@ -91,10 +91,22 @@ payload tanpa mengubah kontrak response.
 | portfolio | `/portfolio` | `/api/portfolio` (GET/POST buy/PATCH/DELETE), `/api/portfolio/sell` (POST), `/api/portfolio/brokers` (GET/POST/PATCH/DELETE), `/api/portfolio/transactions` (GET — semua wajib login, 401 tanpa sesi; harga baca `stockSummary`) | `stockSummary` (baca), rate limit `rl:portfolio:<ip>:<window>` |
 | foreign flow | `/tools/foreign-flow` | `/api/net-foreign` | `netForeign` |
 | konglomerasi | `/tools/konglo-tracker` | `/api/konglo` | `kongloData` |
+
+Route baca cron harian `/api/stock-summary`, `/api/index-summary`,
+`/api/net-foreign`, `/api/konglo` mengirim `Cache-Control: public,
+s-maxage=300, stale-while-revalidate=600` pada 200 (CDN-only, helper
+`lib/http/cache-headers.ts`); non-200 dan placeholder "cache kosong" konglo
+`no-store`. `/api/screener/swing` dan `/api/portfolio/*` sengaja tanpa header
+public (per-user, wajib login) — lihat `docs/data-pipeline.md` § Cache-Control.
 | news | `/` | `/api/news` | `newsItems` |
 | UW tracker | `/tools/uw-tracker` | `/api/logo` and provider data | tanpa cache khusus |
 | IPO performance | `/tools/uw-tracker` | `/api/ipo-performance` tidak ada (T1, ditunda oleh user) | tidak ada |
 | logo proxy | dipakai lintas fitur | `/api/logo` | tidak ada |
+
+`/api/ihsg` dan `/api/news` menghormati `?force=1` hanya dari cron
+(`isCronAuthorized`); dari publik parameter diabaikan. Cache suspend kini satu
+entri `stockInfoSuspend:<n>:all` per `resultCount` (Suspend/Unsuspend difilter
+lokal di server setelah baca; key `:Suspend`/`:Unsuspend` tidak lagi ditulis).
 
 `proxy.ts` dihapus karena gating autentikasi dilakukan client-side melalui
 `authClient.useSession` (Better Auth), sementara API sensitif

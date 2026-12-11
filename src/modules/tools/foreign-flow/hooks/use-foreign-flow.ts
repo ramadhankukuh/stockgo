@@ -22,12 +22,12 @@ export function useForeignFlow(initialDays: DayOption = 7) {
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(
-    async (force = false) => {
+    async () => {
       setLoading(true);
       setError(null);
 
       try {
-        const res = await fetch(`/api/net-foreign${force ? "?force=1" : ""}`, {
+        const res = await fetch("/api/net-foreign", {
           cache: "no-store",
         });
 

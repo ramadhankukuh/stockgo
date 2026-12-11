@@ -62,6 +62,39 @@ cache (tidak memicu fetch IDX/Turso). `?force=1` tetap diterima tetapi
 diabaikan. Cache kosong → `503` dengan pesan "Data belum tersedia. Menunggu
 update harian."
 
+## Aturan `?force=1` pada route baca
+
+`/api/ihsg` dan `/api/news` menghormati `?force=1` (lewati cache → fetch
+upstream) **hanya bila** `isCronAuthorized(req)` benar (header
+`Authorization: Bearer <CRON_SECRET>` atau `x-cron-secret`). Dari publik,
+parameter `force` diabaikan: cache hit → balas cache; cache miss → rate limit →
+fetch upstream. Tujuan: mencegah `?force=1` dipakai untuk melewati cache dan
+menghabiskan kuota upstream. FE tidak memakai `force` pada kedua route ini
+(`/api/net-foreign` juga tidak lagi mengirim `?force=1` dari tombol refresh).
+
+## Cache-Control (CDN)
+
+Route baca data harian yang diisi cron dan tanpa data per-user mengirim header
+`Cache-Control: public, s-maxage=300, stale-while-revalidate=600` pada response
+`200` (helper `lib/http/cache-headers.ts`):
+
+| Route | Cache kosong | Header 200 |
+|---|---|---|
+| `/api/stock-summary` | 503 | `public, s-maxage=300, stale-while-revalidate=600` |
+| `/api/index-summary` | 503 | idem |
+| `/api/net-foreign` | 503 | idem |
+| `/api/konglo` | 200 placeholder (kontrak lama) | idem |
+
+- `s-maxage` **tanpa** `max-age`: hanya CDN yang menyimpan; browser selalu
+  memvalidasi ulang sehingga tidak ada data basi di sisi browser.
+- Angka 300/600: cron jalan 17:00 WIB (`konglo` 17:20 WIB); data baru tampil di
+  CDN paling lambat ±5 menit setelah cron sukses, dan `stale-while-revalidate`
+  menutup celah antar-refresh.
+- Response non-200 (503/500) dan placeholder "cache kosong" konglo dikirim
+  `Cache-Control: no-store` supaya kondisi kosong tidak tersimpan di CDN.
+- Sengaja TIDAK diberi header public: `/api/screener/swing` (wajib login) dan
+  semua endpoint `/api/portfolio/*` (per-user, wajib login).
+
 ## Key & TTL Redis
 
 | Key | TTL |
@@ -72,7 +105,7 @@ update harian."
 | `chartIntraday:<CODE>`, `chartHourly:<CODE>` | 60 detik |
 | `chartUnavailable:<CODE>` | 60 detik (penanda simbol yang gagal di Yahoo, cegah request berulang) |
 | `stockSearch:<QUERY_UPPER>` | 300 detik (query 2–20 karakter, `[A-Za-z0-9 .&-]`) |
-| `stockInfoUma:<n>`, `stockInfoSuspend:<n>:<type|all>` | 60 detik (`n` 1–100; `type` `Suspend`/`Unsuspend`) |
+| `stockInfoUma:<n>`, `stockInfoSuspend:<n>:all` | 60 detik (`n` 1–100; suspend satu entri "all" per `n`, Suspend/Unsuspend difilter lokal setelah baca) |
 | `swingScreener` | 10 hari |
 | `indexSummary`, `stockSummary`, `netForeign`, `kongloData`, `marketLastRun` | tanpa TTL |
 | `rl:<prefix>:<ip>:<window>` | rate-limit window (lihat tabel prefix di bawah) |

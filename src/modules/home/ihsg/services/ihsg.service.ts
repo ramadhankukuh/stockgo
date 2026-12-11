@@ -3,6 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import { rateLimit, rateLimitedResponse } from "@/lib/rate-limit";
+import { isCronAuthorized } from "@/lib/server/cron-auth";
 import { redis } from "@/lib/redis/redis";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
@@ -54,10 +55,13 @@ function filterIntraday(
 export async function getIhsg(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const force = searchParams.get("force");
+    // ?force=1 hanya dihormati dari cron (header secret); dari publik
+    // parameter diabaikan supaya cache tetap efektif.
+    const force =
+      searchParams.get("force") === "1" && isCronAuthorized(req);
 
     const cached = await redis.get(REDIS_KEYS.ihsg);
-    if (cached && force !== "1") {
+    if (cached && !force) {
       return NextResponse.json(cached);
     }
 

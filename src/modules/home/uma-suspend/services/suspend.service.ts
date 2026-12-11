@@ -36,10 +36,17 @@ export async function getSuspend(req: Request) {
 
     const type = typeParam === "all" ? null : typeParam;
 
-    const cacheKey = REDIS_KEYS.stockInfoSuspend(resultCount, type);
-    const cached = await redis.get(cacheKey);
+    // Satu entri per resultCount (payload "all"); Suspend/Unsuspend difilter
+    // lokal setelah dibaca sehingga ketiga tab berbagi cache dan upstream IDX
+    // hanya dipanggil sekali per window TTL.
+    const cacheKey = REDIS_KEYS.stockInfoSuspend(resultCount);
+    const cached = await redis.get<{
+      total: number;
+      items: { tipe?: string }[];
+    }>(cacheKey);
+
     if (cached) {
-      return NextResponse.json(cached);
+      return NextResponse.json(filterSuspendPayload(cached, type));
     }
 
     const { ok, retryAfter } = await rateLimit(req, {
@@ -64,7 +71,7 @@ export async function getSuspend(req: Request) {
 
     const json = await res.json();
 
-    let items = (json.Results || []).map(
+    const items = (json.Results || []).map(
       (x: {
         Date?: string;
         Kode?: string;
@@ -80,21 +87,38 @@ export async function getSuspend(req: Request) {
       }),
     );
 
-    if (type) {
-      items = items.filter(
-        (x: { tipe?: string }) => x.tipe?.toLowerCase() === type.toLowerCase(),
-      );
-    }
-
     const payload = {
       total: items.length,
       items,
     };
 
     await redis.set(cacheKey, payload, { exSeconds: REDIS_TTL.stockInfo });
-    return NextResponse.json(payload);
+    return NextResponse.json(filterSuspendPayload(payload, type));
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : "Terjadi kesalahan";
     return NextResponse.json({ error: message }, { status: 500 });
   }
+}
+
+/**
+ * Filter payload "all" per tipe (Suspend/Unsuspend). `total` = jumlah item
+ * hasil filter, persis seperti logika filter lama sebelum entri dipecah
+ * per tipe. `type` null (all) mengembalikan payload apa adanya.
+ */
+function filterSuspendPayload(
+  payload: { total: number; items: { tipe?: string }[] },
+  type: string | null,
+) {
+  if (!type) {
+    return payload;
+  }
+
+  const items = payload.items.filter(
+    (x) => x.tipe?.toLowerCase() === type.toLowerCase(),
+  );
+
+  return {
+    total: items.length,
+    items,
+  };
 }

@@ -70,7 +70,7 @@ export default function ForeignFlowPage() {
           setSelectedDays={setSelectedDays}
           flowMode={flowMode}
           setFlowMode={setFlowMode}
-          onRefresh={() => void loadData(true)}
+          onRefresh={() => void loadData()}
           loading={loading}
         />
       </div>

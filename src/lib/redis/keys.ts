@@ -9,8 +9,7 @@ export const REDIS_KEYS = {
   chartUnavailable: (code: string) => `chartUnavailable:${code}`,
   stockSearch: (q: string) => `stockSearch:${q.toUpperCase()}`,
   stockInfoUma: (count: string | number) => `stockInfoUma:${count}`,
-  stockInfoSuspend: (count: string | number, type: string | null) =>
-    `stockInfoSuspend:${count}:${type ?? "all"}`,
+  stockInfoSuspend: (count: string | number) => `stockInfoSuspend:${count}:all`,
   indexSummary: "indexSummary",
   stockSummary: "stockSummary",
   netForeign: "netForeign",
