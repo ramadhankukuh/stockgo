@@ -30,6 +30,14 @@ pipeline harian. Urutan langkah di dalamnya:
 Status HTTP: `200` semua langkah kritis sukses; `500` ada langkah kritis
 gagal; `503` IDX belum menerbitkan data hari ini.
 
+Semua penulisan cache di pipeline cron (`market/update`, `konglo/update`) memakai
+`redis.setStrict`: **tanpa fallback memori** dan **tanpa cooldown**. Kegagalan
+tulis Redis melempar error sehingga langkahnya tercatat gagal di
+`marketLastRun` (`ok: false`, `reason: "step_failed"`, `steps.<nama>.status:
+"failed"`). Bila Redis benar-benar mati, heartbeat juga tidak bisa ditulis —
+error-nya tetap muncul di log (`[market] gagal menulis heartbeat`). Route baca
+tetap fail-open (lihat `redis.md` R4).
+
 `/api/konglo/update` tetap terpisah karena sumbernya Yahoo dan lambat.
 
 ## Trigger manual & kesehatan
@@ -62,11 +70,28 @@ update harian."
 | `newsItems` | 300 detik |
 | `macroIndicators`, `macroInflation`, `macroHistory:<key>` | 900 detik |
 | `chartIntraday:<CODE>`, `chartHourly:<CODE>` | 60 detik |
-| `stockSearch:<QUERY_UPPER>` | 300 detik |
-| `stockInfoUma:<n>`, `stockInfoSuspend:<n>:<type|all>` | 60 detik |
+| `chartUnavailable:<CODE>` | 60 detik (penanda simbol yang gagal di Yahoo, cegah request berulang) |
+| `stockSearch:<QUERY_UPPER>` | 300 detik (query 2–20 karakter, `[A-Za-z0-9 .&-]`) |
+| `stockInfoUma:<n>`, `stockInfoSuspend:<n>:<type|all>` | 60 detik (`n` 1–100; `type` `Suspend`/`Unsuspend`) |
 | `swingScreener` | 10 hari |
 | `indexSummary`, `stockSummary`, `netForeign`, `kongloData`, `marketLastRun` | tanpa TTL |
-| `rl:<prefix>:<ip>:<window>` | rate-limit window (`rl:portfolio:*` dipakai tulis `/api/portfolio`) |
+| `rl:<prefix>:<ip>:<window>` | rate-limit window (lihat tabel prefix di bawah) |
+
+Prefix rate limit (`lib/rate-limit.ts`, fixed window 60 detik, fail-open bila
+Redis gagal). Hitungan hanya terjadi saat cache miss; request yang dilayani cache
+tidak memakai budget:
+
+| Prefix | Limit | Route |
+|---|---:|---|
+| `rl:search` | 30/menit | `/api/stock-search` |
+| `rl:chart` | 60/menit | `/api/chart`, `/api/chart/intraday`, `/api/chart/hourly` (satu budget bersama) |
+| `rl:explore` | 30/menit | `/api/explore` |
+| `rl:portfolio` | tulis portfolio | `/api/portfolio/*` |
+| `rl:ihsg`, `rl:news`, `rl:macro`, … | per route | route baca lain yang memanggil upstream |
+
+Urutan di route: validasi input → cek cache → rate limit (hanya saat cache miss)
+→ fetch upstream. `/api/chart` dan `/api/explore` belum punya cache payload,
+jadi rate limit dipasang tepat sebelum fetch.
 
 Tabel Turso DB **auth** (`AUTH_TURSO_*`, terpisah dari DB candle): `user`,
 `session`, `account`, `verification`, `rate_limit` (schema Better Auth),

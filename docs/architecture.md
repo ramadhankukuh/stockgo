@@ -85,8 +85,8 @@ payload tanpa mengubah kontrak response.
 |---|---|---|---|
 | market overview | `/` | `/api/ihsg`, `/api/macro`, `/api/news`, `/api/stock-summary`, `/api/index-summary`, `/api/stock-info/*` | `ihsgData`, `macroIndicators`, `newsItems`, `stockSummary`, `indexSummary`, `stockInfoUma:<n>`, `stockInfoSuspend:<n>:<type|all>` |
 | data pipeline (cron) | — | `/api/market/update`, `/api/konglo/update`, `/api/screener/swing/backfill` | `stockSummary`, `netForeign`, `swingScreener`, `indexSummary`, `kongloData`, `marketLastRun` |
-| explore | `/explore` | `/api/explore`, `/api/screener/swing` (wajib login — 401 tanpa sesi) | `swingScreener` |
-| chart | `/chart` | `/api/stock-search`, `/api/chart`, `/api/chart/intraday`, `/api/chart/hourly` | `stockSearch:<QUERY_UPPER>`, `chartIntraday:<CODE>`, `chartHourly:<CODE>` |
+| explore | `/explore` | `/api/explore`, `/api/screener/swing` (wajib login — 401 tanpa sesi) | `swingScreener`; rate limit `rl:explore:<ip>:<window>` (30/menit, sebelum fetch Yahoo) |
+| chart | `/chart` | `/api/stock-search`, `/api/chart`, `/api/chart/intraday`, `/api/chart/hourly` | `stockSearch:<QUERY_UPPER>`, `chartIntraday:<CODE>`, `chartHourly:<CODE>`, `chartUnavailable:<CODE>` (penanda gagal upstream, 60 detik); rate limit `rl:search:<ip>:<window>` (30/menit) dan `rl:chart:<ip>:<window>` (60/menit, dipakai bersama chart/intraday/hourly) |
 | auth | `/login`, `/signup`, `/forgot-password`, `/reset-password/<token>`, `/verify-email/<token>` | `/api/auth/*` (Better Auth + captcha Turnstile) | rate limit di tabel `rate_limit` DB auth |
 | portfolio | `/portfolio` | `/api/portfolio` (GET/POST buy/PATCH/DELETE), `/api/portfolio/sell` (POST), `/api/portfolio/brokers` (GET/POST/PATCH/DELETE), `/api/portfolio/transactions` (GET — semua wajib login, 401 tanpa sesi; harga baca `stockSummary`) | `stockSummary` (baca), rate limit `rl:portfolio:<ip>:<window>` |
 | foreign flow | `/tools/foreign-flow` | `/api/net-foreign` | `netForeign` |
