@@ -76,7 +76,7 @@ export async function updateNetForeignCache(days: number = MAX_DAYS) {
     data,
   };
 
-  await redis.set(CACHE_KEY, payload);
+  await redis.setStrict(CACHE_KEY, payload);
 
   console.log(
     `✅ [net-foreign] updated: ${data.length} hari dari Turso`,

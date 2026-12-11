@@ -26,7 +26,7 @@ export async function fetchAndCacheStockSummary(
     new Date(),
   );
 
-  await redis.set(REDIS_KEYS.stockSummary, payload);
+  await redis.setStrict(REDIS_KEYS.stockSummary, payload);
 
   return payload;
 }

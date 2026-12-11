@@ -91,7 +91,7 @@ export async function fetchAndCacheIndexSummary(): Promise<IndexSummaryPayload> 
     ihsgSummary,
   };
 
-  await redis.set(REDIS_KEYS.indexSummary, payload);
+  await redis.setStrict(REDIS_KEYS.indexSummary, payload);
 
   return payload;
 }

@@ -1,3 +1,5 @@
+import { REDIS_KEYS } from "@/lib/redis/keys";
+
 /**
  * Konfigurasi Swing Trade Screener.
  *
@@ -44,7 +46,7 @@ export const screenerConfig = {
   } as const,
 
   /** Kunci Redis tempat payload screener dicache. */
-  cacheKey: "swingScreener",
+  cacheKey: REDIS_KEYS.swingScreener,
 
   /** Berapa ticker yang diproses paralel per batch saat update cron. */
   concurrency: 4,

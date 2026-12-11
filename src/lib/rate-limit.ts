@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { expire, incr } from "@/lib/redis/redis";
+import { incrWithExpire } from "@/lib/redis/redis";
 
 /**
  * IP asli di belakang proxy/Vercel ada di header x-forwarded-for
@@ -22,10 +22,11 @@ type RateLimitOptions = {
 export type RateLimitResult = { ok: boolean; retryAfter: number };
 
 /**
- * Fixed-window rate limiter berbasis Redis INCR + EXPIRE.
+ * Fixed-window rate limiter berbasis Redis INCR + EXPIRE atomik.
  * Melindungi route yang memanggil external API (Yahoo/IDX/rss2json)
- * dari refresh iseng / abuse. Kalau Redis tidak tersedia, fallback ke
- * in-memory counter (cukup untuk mencegah spam ringan).
+ * dari refresh iseng / abuse. Kalau backend counter gagal, request
+ * dibiarkan lewat (fail-open) dan error dicatat — upstream tetap terlindungi
+ * oleh cache, sementara Redis yang bermasalah tidak menjatuhkan seluruh situs.
  */
 export async function rateLimit(
   req: Request,
@@ -35,11 +36,13 @@ export async function rateLimit(
   const window = Math.floor(Date.now() / 1000 / windowSec);
   const key = `${prefix}:${ip}:${window}`;
 
-  const count = await incr(key);
+  let count: number;
 
-  // Set expiry di hit pertama agar key tidak menumpuk.
-  if (count === 1) {
-    await expire(key, windowSec + 1);
+  try {
+    count = await incrWithExpire(key, windowSec + 1);
+  } catch (error) {
+    console.error("Rate limit counter failed, allowing request", error);
+    return { ok: true, retryAfter: 0 };
   }
 
   if (count > limit) {

@@ -126,7 +126,7 @@ export async function fetchAndCacheKonglo() {
   // 6️⃣ SAVE TO REDIS
   console.log("💾 Saving Konglo data to Redis...");
 
-  await redis.set(REDIS_KEYS.konglo, {
+  await redis.setStrict(REDIS_KEYS.konglo, {
     lastUpdate: formatDate(new Date()),
     total: results.length,
     data: results,

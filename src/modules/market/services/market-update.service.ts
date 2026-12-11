@@ -87,7 +87,7 @@ async function readLastRun(): Promise<MarketLastRun | null> {
 
 async function writeLastRun(entry: MarketLastRun): Promise<void> {
   try {
-    await redis.set(REDIS_KEYS.marketLastRun, entry);
+    await redis.setStrict(REDIS_KEYS.marketLastRun, entry);
   } catch (error) {
     console.error("[market] gagal menulis heartbeat:", error);
   }

@@ -118,7 +118,7 @@ export async function publishSwingScreener(
     summary,
   };
 
-  await redis.set(CACHE_KEY, payload, { exSeconds: CACHE_TTL_SECONDS });
+  await redis.setStrict(CACHE_KEY, payload, { exSeconds: CACHE_TTL_SECONDS });
 
   console.log(
     `✅ [swing-screener] publish: ${results.length} ticker, ${passedResults.length} lolos (${summary.durationMs}ms)`,

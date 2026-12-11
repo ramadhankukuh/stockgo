@@ -6,9 +6,10 @@ export const REDIS_KEYS = {
   macroHistory: (key: string) => `macroHistory:${key}`,
   chartHourly: (code: string) => `chartHourly:${code}`,
   chartIntraday: (code: string) => `chartIntraday:${code}`,
+  chartUnavailable: (code: string) => `chartUnavailable:${code}`,
   stockSearch: (q: string) => `stockSearch:${q.toUpperCase()}`,
-  stockInfoUma: (count: string) => `stockInfoUma:${count}`,
-  stockInfoSuspend: (count: string, type: string | null) =>
+  stockInfoUma: (count: string | number) => `stockInfoUma:${count}`,
+  stockInfoSuspend: (count: string | number, type: string | null) =>
     `stockInfoSuspend:${count}:${type ?? "all"}`,
   indexSummary: "indexSummary",
   stockSummary: "stockSummary",
