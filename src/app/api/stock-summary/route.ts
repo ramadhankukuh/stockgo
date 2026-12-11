@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { redis } from "@/lib/redis/redis";
 import { REDIS_KEYS } from "@/lib/redis/keys";
+import { withCdnCache, withNoStore } from "@/lib/http/cache-headers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,18 +16,22 @@ export async function GET() {
     const cached = await redis.get(REDIS_KEYS.stockSummary);
 
     if (cached) {
-      return NextResponse.json(cached);
+      return withCdnCache(NextResponse.json(cached));
     }
 
-    return NextResponse.json(
-      { error: "Data belum tersedia. Menunggu update harian." },
-      { status: 503 },
+    return withNoStore(
+      NextResponse.json(
+        { error: "Data belum tersedia. Menunggu update harian." },
+        { status: 503 },
+      ),
     );
   } catch (error) {
     console.error(error);
-    return NextResponse.json(
-      { error: "Failed to fetch stock summary" },
-      { status: 500 },
+    return withNoStore(
+      NextResponse.json(
+        { error: "Failed to fetch stock summary" },
+        { status: 500 },
+      ),
     );
   }
 }

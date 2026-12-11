@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getNetForeignFromCache } from "@/modules/tools/foreign-flow/services/net-foreign.service";
+import { withCdnCache, withNoStore } from "@/lib/http/cache-headers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,18 +16,22 @@ export async function GET() {
     const cached = await getNetForeignFromCache();
 
     if (cached) {
-      return NextResponse.json(cached);
+      return withCdnCache(NextResponse.json(cached));
     }
 
-    return NextResponse.json(
-      { error: "Data belum tersedia. Menunggu update harian." },
-      { status: 503 },
+    return withNoStore(
+      NextResponse.json(
+        { error: "Data belum tersedia. Menunggu update harian." },
+        { status: 503 },
+      ),
     );
   } catch (error) {
     console.error(error);
-    return NextResponse.json(
-      { error: "Failed to fetch net foreign data" },
-      { status: 500 },
+    return withNoStore(
+      NextResponse.json(
+        { error: "Failed to fetch net foreign data" },
+        { status: 500 },
+      ),
     );
   }
 }
