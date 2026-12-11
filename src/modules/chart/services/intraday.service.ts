@@ -17,14 +17,17 @@ import {
   isIdxSessionTime,
   toWIB,
 } from "@/lib/utils/wib";
+import { isSymbolUnavailableError } from "@/modules/chart/lib/chart-error";
 
 const WINDOW_DAYS = 5; // window mundur untuk fallback ke sesi trading terakhir
 const FETCH_ERROR_MESSAGE = "Failed to fetch intraday chart";
 
 /**
- * Ambil candle 15 menit dari Yahoo. Bila upstream gagal (kode tidak ada /
- * delisted), tandai `chartUnavailable` sebentar supaya request berikutnya tidak
- * menembak Yahoo lagi untuk kode yang sama.
+ * Ambil candle 15 menit dari Yahoo. Marker `chartUnavailable` hanya ditulis
+ * bila error menunjukkan simbol memang tidak ada/delisted (lihat
+ * `isSymbolUnavailableError`) supaya request berikutnya tidak menembak Yahoo
+ * lagi untuk kode yang sama. Error sementara (jaringan, timeout, 429/5xx)
+ * hanya dicatat — Yahoo akan dicoba lagi pada request berikutnya.
  */
 async function fetchIntradayChart(
   symbol: string,
@@ -45,9 +48,13 @@ async function fetchIntradayChart(
     );
   } catch (error) {
     console.error("Failed to fetch intraday chart:", error);
-    await redis.set(REDIS_KEYS.chartUnavailable(shortCode), true, {
-      exSeconds: REDIS_TTL.chartUnavailable,
-    });
+
+    if (isSymbolUnavailableError(error)) {
+      await redis.set(REDIS_KEYS.chartUnavailable(shortCode), true, {
+        exSeconds: REDIS_TTL.chartUnavailable,
+      });
+    }
+
     return null;
   }
 }

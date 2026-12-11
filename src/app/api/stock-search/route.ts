@@ -5,7 +5,6 @@ import { rateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 import { redis } from "@/lib/redis/redis";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
-import { readThrough } from "@/lib/redis/cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,11 +37,10 @@ export async function GET(req: NextRequest) {
       return rateLimitedResponse(retryAfter);
     }
 
-    const payload = await readThrough(
-      cacheKey,
-      REDIS_TTL.stockSearch,
-      () => searchIdxStocks(q),
-    );
+    // `readThrough` membaca key lagi setelah `redis.get` di atas (cache miss =
+    // GET dua kali). Loader + SET eksplisit menghindari GET ganda itu.
+    const payload = await searchIdxStocks(q);
+    await redis.set(cacheKey, payload, { exSeconds: REDIS_TTL.stockSearch });
     return NextResponse.json(payload);
   } catch (error: unknown) {
     console.error("Failed to search stocks:", error);

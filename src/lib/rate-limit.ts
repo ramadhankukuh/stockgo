@@ -24,9 +24,13 @@ export type RateLimitResult = { ok: boolean; retryAfter: number };
 /**
  * Fixed-window rate limiter berbasis Redis INCR + EXPIRE atomik.
  * Melindungi route yang memanggil external API (Yahoo/IDX/rss2json)
- * dari refresh iseng / abuse. Kalau backend counter gagal, request
- * dibiarkan lewat (fail-open) dan error dicatat — upstream tetap terlindungi
- * oleh cache, sementara Redis yang bermasalah tidak menjatuhkan seluruh situs.
+ * dari refresh iseng / abuse.
+ *
+ * `incrWithExpire` tidak melempar saat Redis gagal: hitungan jatuh ke Map
+ * memori per instance (lihat `lib/redis/redis.ts`), jadi limiting tetap jalan
+ * tetapi hanya lokal per instance dan bisa lebih longgar saat Redis down —
+ * Redis yang bermasalah tidak menjatuhkan seluruh situs. `try/catch` di bawah
+ * hanya jaring pengaman bila backend melempar error tak terduga.
  */
 export async function rateLimit(
   req: Request,

@@ -12,14 +12,17 @@ import {
   stripJk,
 } from "@/lib/utils/symbol";
 import { isIdxSessionTime, toWIB } from "@/lib/utils/wib";
+import { isSymbolUnavailableError } from "@/modules/chart/lib/chart-error";
 
 const WINDOW_DAYS = 7; // 1W → candle 1 jam selama 7 hari kalender terakhir
 const FETCH_ERROR_MESSAGE = "Failed to fetch hourly chart";
 
 /**
- * Ambil candle 1 jam dari Yahoo. Bila upstream gagal (kode tidak ada /
- * delisted), tandai `chartUnavailable` sebentar supaya request berikutnya tidak
- * menembak Yahoo lagi untuk kode yang sama.
+ * Ambil candle 1 jam dari Yahoo. Marker `chartUnavailable` hanya ditulis bila
+ * error menunjukkan simbol memang tidak ada/delisted (lihat
+ * `isSymbolUnavailableError`) supaya request berikutnya tidak menembak Yahoo
+ * lagi untuk kode yang sama. Error sementara (jaringan, timeout, 429/5xx)
+ * hanya dicatat — Yahoo akan dicoba lagi pada request berikutnya.
  */
 async function fetchHourlyChart(symbol: string, shortCode: string) {
   const now = new Date();
@@ -37,9 +40,13 @@ async function fetchHourlyChart(symbol: string, shortCode: string) {
     );
   } catch (error) {
     console.error("Failed to fetch hourly chart:", error);
-    await redis.set(REDIS_KEYS.chartUnavailable(shortCode), true, {
-      exSeconds: REDIS_TTL.chartUnavailable,
-    });
+
+    if (isSymbolUnavailableError(error)) {
+      await redis.set(REDIS_KEYS.chartUnavailable(shortCode), true, {
+        exSeconds: REDIS_TTL.chartUnavailable,
+      });
+    }
+
     return null;
   }
 }
