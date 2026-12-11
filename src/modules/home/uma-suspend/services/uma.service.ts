@@ -11,13 +11,26 @@ import {
 } from "@/lib/constants/idx";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
+import {
+  UMA_DEFAULT_RESULT_COUNT,
+  parseResultCount,
+} from "@/modules/home/uma-suspend/lib/request-params";
 
 const IDX_UMA_API = IDX_ENDPOINTS.uma;
 
 export async function getUma(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const resultCount = searchParams.get("resultCount") ?? "10";
+    const resultCount = parseResultCount(
+      searchParams.get("resultCount"),
+      UMA_DEFAULT_RESULT_COUNT,
+    );
+
+    const cacheKey = REDIS_KEYS.stockInfoUma(resultCount);
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached);
+    }
 
     const { ok, retryAfter } = await rateLimit(req, {
       limit: 30,
@@ -26,12 +39,6 @@ export async function getUma(req: Request) {
     });
     if (!ok) {
       return rateLimitedResponse(retryAfter);
-    }
-
-    const cacheKey = REDIS_KEYS.stockInfoUma(resultCount);
-    const cached = await redis.get(cacheKey);
-    if (cached) {
-      return NextResponse.json(cached);
     }
 
     const url = `${IDX_UMA_API}?resultCount=${resultCount}`;

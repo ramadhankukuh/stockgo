@@ -93,47 +93,55 @@ async function fetchFeed(feed: FeedSource): Promise<NewsItem[]> {
 }
 
 export async function getNews(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const force = searchParams.get("force");
+  try {
+    const { searchParams } = new URL(req.url);
+    const force = searchParams.get("force");
 
-  const { ok, retryAfter } = await rateLimit(req, {
-    limit: 30,
-    windowSec: 60,
-    prefix: "rl:news",
-  });
-  if (!ok) {
-    return rateLimitedResponse(retryAfter);
-  }
+    const cached = await redis.get(REDIS_KEYS.news);
+    if (cached && force !== "1") {
+      return NextResponse.json(cached);
+    }
 
-  const cached = await redis.get(REDIS_KEYS.news);
-  if (cached && force !== "1") {
-    return NextResponse.json(cached);
-  }
-
-  const results = await Promise.allSettled(FEEDS.map(fetchFeed));
-
-  const allItems = results
-    .filter(
-      (result): result is PromiseFulfilledResult<NewsItem[]> =>
-        result.status === "fulfilled",
-    )
-    .flatMap((result) => result.value);
-
-  // Urutkan dari yang terbaru, lalu dedupe berdasarkan link.
-  const seen = new Set<string>();
-  const items = allItems
-    .filter((item) => item.title && item.link && item.link !== "#")
-    .sort(
-      (a, b) =>
-        new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime(),
-    )
-    .filter((item) => {
-      if (seen.has(item.link)) return false;
-      seen.add(item.link);
-      return true;
+    const { ok, retryAfter } = await rateLimit(req, {
+      limit: 30,
+      windowSec: 60,
+      prefix: "rl:news",
     });
+    if (!ok) {
+      return rateLimitedResponse(retryAfter);
+    }
 
-  const payload = { items: items.slice(0, 6) };
-  await redis.set(REDIS_KEYS.news, payload, { exSeconds: REDIS_TTL.news });
-  return NextResponse.json(payload);
+    const results = await Promise.allSettled(FEEDS.map(fetchFeed));
+
+    const allItems = results
+      .filter(
+        (result): result is PromiseFulfilledResult<NewsItem[]> =>
+          result.status === "fulfilled",
+      )
+      .flatMap((result) => result.value);
+
+    // Urutkan dari yang terbaru, lalu dedupe berdasarkan link.
+    const seen = new Set<string>();
+    const items = allItems
+      .filter((item) => item.title && item.link && item.link !== "#")
+      .sort(
+        (a, b) =>
+          new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime(),
+      )
+      .filter((item) => {
+        if (seen.has(item.link)) return false;
+        seen.add(item.link);
+        return true;
+      });
+
+    const payload = { items: items.slice(0, 6) };
+    await redis.set(REDIS_KEYS.news, payload, { exSeconds: REDIS_TTL.news });
+    return NextResponse.json(payload);
+  } catch (error: unknown) {
+    console.error("Failed to fetch news:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch news" },
+      { status: 500 },
+    );
+  }
 }

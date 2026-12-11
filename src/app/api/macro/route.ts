@@ -11,29 +11,34 @@ import { REDIS_TTL } from "@/lib/redis/ttl";
 
 export const dynamic = "force-dynamic";
 
+const MACRO_RATE_LIMIT = { limit: 60, windowSec: 60, prefix: "rl:macro" };
+
+const HISTORY_KEYS: readonly MacroKey[] = [
+  "bi-rate",
+  "gdp",
+  "inflation",
+  "tpt",
+  "debt-to-pdp",
+];
+
+function isMacroHistoryKey(value: string): value is MacroKey {
+  return (HISTORY_KEYS as readonly string[]).includes(value);
+}
+
+/** Rate limit hanya dipakai saat cache miss — cache hit tidak menghabiskan kuota. */
+async function checkRateLimit(request: Request) {
+  const { ok, retryAfter } = await rateLimit(request, MACRO_RATE_LIMIT);
+  return ok ? null : rateLimitedResponse(retryAfter);
+}
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const raw = url.searchParams.get("rawInflation");
     const historyKey = url.searchParams.get("history");
 
-    const { ok, retryAfter } = await rateLimit(request, {
-      limit: 60,
-      windowSec: 60,
-      prefix: "rl:macro",
-    });
-    if (!ok) {
-      return rateLimitedResponse(retryAfter);
-    }
-
     if (historyKey) {
-      if (
-        historyKey !== "bi-rate" &&
-        historyKey !== "gdp" &&
-        historyKey !== "inflation" &&
-        historyKey !== "tpt" &&
-        historyKey !== "debt-to-pdp"
-      ) {
+      if (!isMacroHistoryKey(historyKey)) {
         return Response.json(
           { error: "Invalid macro history key" },
           { status: 400 },
@@ -46,7 +51,10 @@ export async function GET(request: Request) {
         return Response.json(cachedHistory);
       }
 
-      const history = await getMacroHistory(historyKey as MacroKey);
+      const limited = await checkRateLimit(request);
+      if (limited) return limited;
+
+      const history = await getMacroHistory(historyKey);
       await redis.set(cacheKey, history, { exSeconds: REDIS_TTL.macro });
       return Response.json(history);
     }
@@ -57,6 +65,9 @@ export async function GET(request: Request) {
         return Response.json(cachedInflation);
       }
 
+      const limited = await checkRateLimit(request);
+      if (limited) return limited;
+
       const inflation = await getLatestInflationData();
       await redis.set(REDIS_KEYS.macroInflation, inflation, { exSeconds: REDIS_TTL.macro });
       return Response.json(inflation);
@@ -66,6 +77,9 @@ export async function GET(request: Request) {
     if (cachedMacro) {
       return Response.json(cachedMacro);
     }
+
+    const limited = await checkRateLimit(request);
+    if (limited) return limited;
 
     const macro = await getMacroIndicators();
     await redis.set(REDIS_KEYS.macroIndicators, macro, { exSeconds: REDIS_TTL.macro });

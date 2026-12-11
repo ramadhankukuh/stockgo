@@ -11,14 +11,36 @@ import {
 } from "@/lib/constants/idx";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
+import {
+  SUSPEND_DEFAULT_RESULT_COUNT,
+  parseResultCount,
+  parseSuspendType,
+} from "@/modules/home/uma-suspend/lib/request-params";
 
 const IDX_SUSPEND_API = IDX_ENDPOINTS.suspend;
 
 export async function getSuspend(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const resultCount = searchParams.get("resultCount") ?? "20";
-    const type = searchParams.get("type"); // Suspend | Unsuspend | null
+    const resultCount = parseResultCount(
+      searchParams.get("resultCount"),
+      SUSPEND_DEFAULT_RESULT_COUNT,
+    );
+    const typeParam = parseSuspendType(searchParams.get("type"));
+
+    // IDX hanya punya dua tipe; nilai lain selalu menghasilkan daftar kosong,
+    // jadi tidak perlu fetch, rate limit, maupun key cache baru.
+    if (typeParam === "invalid") {
+      return NextResponse.json({ total: 0, items: [] });
+    }
+
+    const type = typeParam === "all" ? null : typeParam;
+
+    const cacheKey = REDIS_KEYS.stockInfoSuspend(resultCount, type);
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached);
+    }
 
     const { ok, retryAfter } = await rateLimit(req, {
       limit: 30,
@@ -27,12 +49,6 @@ export async function getSuspend(req: Request) {
     });
     if (!ok) {
       return rateLimitedResponse(retryAfter);
-    }
-
-    const cacheKey = REDIS_KEYS.stockInfoSuspend(resultCount, type);
-    const cached = await redis.get(cacheKey);
-    if (cached) {
-      return NextResponse.json(cached);
     }
 
     const url = `${IDX_SUSPEND_API}?resultCount=${resultCount}`;

@@ -56,6 +56,11 @@ export async function getIhsg(req: Request) {
     const { searchParams } = new URL(req.url);
     const force = searchParams.get("force");
 
+    const cached = await redis.get(REDIS_KEYS.ihsg);
+    if (cached && force !== "1") {
+      return NextResponse.json(cached);
+    }
+
     const { ok, retryAfter } = await rateLimit(req, {
       limit: 30,
       windowSec: 60,
@@ -63,11 +68,6 @@ export async function getIhsg(req: Request) {
     });
     if (!ok) {
       return rateLimitedResponse(retryAfter);
-    }
-
-    const cached = await redis.get(REDIS_KEYS.ihsg);
-    if (cached && force !== "1") {
-      return NextResponse.json(cached);
     }
 
     const now = new Date();
