@@ -11,7 +11,11 @@ import type { ExploreCategory } from "@/modules/explore/global-market/types";
 const EXPLORE_KEYS = ["global", "komoditas", "currency"];
 
 export default function ExplorePage() {
-  const { categories = [], isLoading: categoriesLoading } = useExplore();
+  const {
+    categories = [],
+    isLoading: categoriesLoading,
+    error: categoriesError,
+  } = useExplore();
 
   const [failedLogos, setFailedLogos] = React.useState<Record<string, boolean>>(
     {},
@@ -64,22 +68,28 @@ export default function ExplorePage() {
 
       {/* Category cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {categoriesLoading
-          ? Array.from({ length: 4 }).map((_, i) => (
-              <ExploreCardSkeleton key={`s-${i}`} />
-            ))
-          : (activeCategory?.items ?? []).map(
-              (item: ExploreCategory["items"][number]) => (
-                <ExploreCard
-                  key={item.symbol}
-                  item={item}
-                  failedLogos={failedLogos}
-                  onLogoError={(s) =>
-                    setFailedLogos((p) => ({ ...p, [s]: true }))
-                  }
-                />
-              ),
-            )}
+        {categoriesLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <ExploreCardSkeleton key={`s-${i}`} />
+          ))
+        ) : categoriesError ? (
+          <div className="col-span-full rounded-4xl border border-(--border) p-10 text-center">
+            <p className="text-sm text-muted">{categoriesError}</p>
+          </div>
+        ) : (
+          (activeCategory?.items ?? []).map(
+            (item: ExploreCategory["items"][number]) => (
+              <ExploreCard
+                key={item.symbol}
+                item={item}
+                failedLogos={failedLogos}
+                onLogoError={(s) =>
+                  setFailedLogos((p) => ({ ...p, [s]: true }))
+                }
+              />
+            ),
+          )
+        )}
       </div>
 
       {/* Swing Trade section */}
