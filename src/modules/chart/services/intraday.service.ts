@@ -2,10 +2,15 @@ import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
 import { yahooFinance } from "@/lib/yahoo-finance";
+import { rateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 import { redis } from "@/lib/redis/redis";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
-import { normalizeIdxSymbol, stripJk } from "@/lib/utils/symbol";
+import {
+  normalizeIdxSymbol,
+  isValidIdxSymbol,
+  stripJk,
+} from "@/lib/utils/symbol";
 import {
   formatDateWIB,
   formatTimeWIB,
@@ -14,6 +19,38 @@ import {
 } from "@/lib/utils/wib";
 
 const WINDOW_DAYS = 5; // window mundur untuk fallback ke sesi trading terakhir
+const FETCH_ERROR_MESSAGE = "Failed to fetch intraday chart";
+
+/**
+ * Ambil candle 15 menit dari Yahoo. Bila upstream gagal (kode tidak ada /
+ * delisted), tandai `chartUnavailable` sebentar supaya request berikutnya tidak
+ * menembak Yahoo lagi untuk kode yang sama.
+ */
+async function fetchIntradayChart(
+  symbol: string,
+  shortCode: string,
+  now: Date,
+) {
+  const start = new Date(now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
+
+  try {
+    return await yahooFinance.chart(
+      symbol,
+      {
+        period1: start,
+        period2: now,
+        interval: "15m",
+      },
+      { validateResult: false } as any,
+    );
+  } catch (error) {
+    console.error("Failed to fetch intraday chart:", error);
+    await redis.set(REDIS_KEYS.chartUnavailable(shortCode), true, {
+      exSeconds: REDIS_TTL.chartUnavailable,
+    });
+    return null;
+  }
+}
 
 /**
  * Filter quotes intraday untuk tanggal tertentu (WIB) dalam jam trading IDX
@@ -92,6 +129,11 @@ export async function getIntradayChart(req: NextRequest) {
     }
 
     const shortCode = stripJk(symbol);
+
+    if (!isValidIdxSymbol(shortCode)) {
+      return NextResponse.json({ error: "Invalid symbol" }, { status: 400 });
+    }
+
     const cacheKey = REDIS_KEYS.chartIntraday(shortCode);
 
     const cached = await redis.get(cacheKey);
@@ -99,23 +141,38 @@ export async function getIntradayChart(req: NextRequest) {
       return NextResponse.json(cached);
     }
 
+    const unavailable = await redis.get(
+      REDIS_KEYS.chartUnavailable(shortCode),
+    );
+    if (unavailable) {
+      return NextResponse.json(
+        { error: FETCH_ERROR_MESSAGE },
+        { status: 500 },
+      );
+    }
+
+    // Hanya hitungan saat benar-benar menembak Yahoo (cache/marker di atas
+    // tidak memakai budget). Berbagi budget dengan `/api/chart` & hourly.
+    const { ok, retryAfter } = await rateLimit(req, {
+      limit: 60,
+      windowSec: 60,
+      prefix: "rl:chart",
+    });
+    if (!ok) {
+      return rateLimitedResponse(retryAfter);
+    }
+
     const now = new Date();
     const { year, month, day } = toWIB(now);
 
-    // Window 5 hari supaya sesi trading terakhir tetap tersedia walau
-    // hari ini libur/weekend (pola fallback sama seperti /api/ihsg).
-    const start = new Date(
-      now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000,
-    );
-    const chart = await yahooFinance.chart(
-      symbol,
-      {
-        period1: start,
-        period2: now,
-        interval: "15m",
-      },
-      { validateResult: false } as any,
-    );
+    const chart = await fetchIntradayChart(symbol, shortCode, now);
+
+    if (!chart) {
+      return NextResponse.json(
+        { error: FETCH_ERROR_MESSAGE },
+        { status: 500 },
+      );
+    }
 
     let points = filterIntraday(chart.quotes, year, month, day);
     let date = formatDateWIB(now);

@@ -2,13 +2,47 @@ import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
 import { yahooFinance } from "@/lib/yahoo-finance";
+import { rateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 import { redis } from "@/lib/redis/redis";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
-import { normalizeIdxSymbol, stripJk } from "@/lib/utils/symbol";
+import {
+  normalizeIdxSymbol,
+  isValidIdxSymbol,
+  stripJk,
+} from "@/lib/utils/symbol";
 import { isIdxSessionTime, toWIB } from "@/lib/utils/wib";
 
 const WINDOW_DAYS = 7; // 1W → candle 1 jam selama 7 hari kalender terakhir
+const FETCH_ERROR_MESSAGE = "Failed to fetch hourly chart";
+
+/**
+ * Ambil candle 1 jam dari Yahoo. Bila upstream gagal (kode tidak ada /
+ * delisted), tandai `chartUnavailable` sebentar supaya request berikutnya tidak
+ * menembak Yahoo lagi untuk kode yang sama.
+ */
+async function fetchHourlyChart(symbol: string, shortCode: string) {
+  const now = new Date();
+  const start = new Date(now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
+
+  try {
+    return await yahooFinance.chart(
+      symbol,
+      {
+        period1: start,
+        period2: now,
+        interval: "1h",
+      },
+      { validateResult: false } as any,
+    );
+  } catch (error) {
+    console.error("Failed to fetch hourly chart:", error);
+    await redis.set(REDIS_KEYS.chartUnavailable(shortCode), true, {
+      exSeconds: REDIS_TTL.chartUnavailable,
+    });
+    return null;
+  }
+}
 
 /**
  * Filter quotes 1 jam untuk jam trading IDX (09:00–16:00 WIB) dan buang bar
@@ -69,6 +103,11 @@ export async function getHourlyChart(req: NextRequest) {
     }
 
     const shortCode = stripJk(symbol);
+
+    if (!isValidIdxSymbol(shortCode)) {
+      return NextResponse.json({ error: "Invalid symbol" }, { status: 400 });
+    }
+
     const cacheKey = REDIS_KEYS.chartHourly(shortCode);
 
     const cached = await redis.get(cacheKey);
@@ -76,19 +115,35 @@ export async function getHourlyChart(req: NextRequest) {
       return NextResponse.json(cached);
     }
 
-    const now = new Date();
-    const start = new Date(
-      now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000,
+    const unavailable = await redis.get(
+      REDIS_KEYS.chartUnavailable(shortCode),
     );
-    const chart = await yahooFinance.chart(
-      symbol,
-      {
-        period1: start,
-        period2: now,
-        interval: "1h",
-      },
-      { validateResult: false } as any,
-    );
+    if (unavailable) {
+      return NextResponse.json(
+        { error: FETCH_ERROR_MESSAGE },
+        { status: 500 },
+      );
+    }
+
+    // Hanya hitungan saat benar-benar menembak Yahoo (cache/marker di atas
+    // tidak memakai budget). Berbagi budget dengan `/api/chart` & intraday.
+    const { ok, retryAfter } = await rateLimit(req, {
+      limit: 60,
+      windowSec: 60,
+      prefix: "rl:chart",
+    });
+    if (!ok) {
+      return rateLimitedResponse(retryAfter);
+    }
+
+    const chart = await fetchHourlyChart(symbol, shortCode);
+
+    if (!chart) {
+      return NextResponse.json(
+        { error: FETCH_ERROR_MESSAGE },
+        { status: 500 },
+      );
+    }
 
     const points = filterHourly(chart.quotes);
     const payload = { symbol: shortCode, points };

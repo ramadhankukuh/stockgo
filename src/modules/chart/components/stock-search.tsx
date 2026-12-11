@@ -27,6 +27,7 @@ export function StockSearch({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -37,6 +38,7 @@ export function StockSearch({
     if (q.length < 2) {
       Promise.resolve().then(() => {
         setResults([]);
+        setError(null);
         setOpen(false);
         setLoading(false);
       });
@@ -46,9 +48,19 @@ export function StockSearch({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setLoading(true);
+      setError(null);
       fetch(`/api/stock-search?q=${encodeURIComponent(q)}`)
-        .then((r) => r.json())
-        .then((data: { results?: SearchResult[] }) => {
+        .then(async (r) => {
+          if (!r.ok) {
+            throw new Error(
+              r.status === 429
+                ? "Terlalu banyak pencarian. Coba lagi sebentar."
+                : "Gagal mencari saham.",
+            );
+          }
+          return (await r.json()) as { results?: SearchResult[] };
+        })
+        .then((data) => {
           if (cancelled) return;
           setResults(data.results ?? []);
           // Buka dropdown hanya saat user sedang fokus di input (bukan saat
@@ -57,8 +69,16 @@ export function StockSearch({
             setOpen(true);
           }
         })
-        .catch(() => {
-          if (!cancelled) setResults([]);
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setResults([]);
+            setError(
+              err instanceof Error ? err.message : "Gagal mencari saham.",
+            );
+            if (document.activeElement === inputRef.current) {
+              setOpen(true);
+            }
+          }
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -89,7 +109,7 @@ export function StockSearch({
     onSubmit(symbol);
   };
 
-  const showDropdown = open && (results.length > 0 || loading);
+  const showDropdown = open && (results.length > 0 || loading || Boolean(error));
 
   return (
     <div ref={rootRef} className="relative w-full">
@@ -120,6 +140,8 @@ export function StockSearch({
         <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-xl border border-(--border) bg-(--surface) p-1.5 shadow-(--shadow)">
           {loading ? (
             <p className="px-3 py-2 text-xs text-muted">Mencari…</p>
+          ) : error ? (
+            <p className="px-3 py-2 text-xs text-muted">{error}</p>
           ) : (
             results.map((r) => (
               <button

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchChartData } from "@/modules/chart/services/chart-data.service";
+import { rateLimit, rateLimitedResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,17 @@ export async function GET(req: NextRequest) {
         { error: "Symbol is required" },
         { status: 400 },
       );
+    }
+
+    // `/api/chart` belum punya cache payload (mahal: quoteSummary + chart 10
+    // tahun), jadi limit dipasang tepat sebelum fetch upstream.
+    const { ok, retryAfter } = await rateLimit(req, {
+      limit: 60,
+      windowSec: 60,
+      prefix: "rl:chart",
+    });
+    if (!ok) {
+      return rateLimitedResponse(retryAfter);
     }
 
     const data = await fetchChartData(symbol);

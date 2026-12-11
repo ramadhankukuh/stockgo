@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchIdxStocks } from "@/modules/chart/services/stock-search.service";
+import { normalizeStockSearchQuery } from "@/modules/chart/lib/search-query";
+import { rateLimit, rateLimitedResponse } from "@/lib/rate-limit";
+import { redis } from "@/lib/redis/redis";
 import { REDIS_KEYS } from "@/lib/redis/keys";
 import { REDIS_TTL } from "@/lib/redis/ttl";
 import { readThrough } from "@/lib/redis/cache";
@@ -11,13 +14,30 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const q = (searchParams.get("q") ?? "").trim();
+    const q = normalizeStockSearchQuery(searchParams.get("q") ?? "");
 
     if (!q) {
       return NextResponse.json({ results: [] });
     }
 
     const cacheKey = REDIS_KEYS.stockSearch(q);
+
+    // Cache dulu: pencarian yang sudah pernah di-cache tidak memakai budget
+    // rate limit (FE melakukan banyak pencarian wajar saat mengetik).
+    const cached = await redis.get(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached);
+    }
+
+    const { ok, retryAfter } = await rateLimit(req, {
+      limit: 30,
+      windowSec: 60,
+      prefix: "rl:search",
+    });
+    if (!ok) {
+      return rateLimitedResponse(retryAfter);
+    }
+
     const payload = await readThrough(
       cacheKey,
       REDIS_TTL.stockSearch,
